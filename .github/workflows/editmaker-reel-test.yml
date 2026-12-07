@@ -92,7 +92,7 @@ jobs:
       - name: Installer les outils (ffmpeg, yt-dlp, Pillow)
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then brew install ffmpeg; fi
-          python3 -m pip install --upgrade yt-dlp Pillow
+          python3 -m pip install --break-system-packages --upgrade yt-dlp Pillow
           ffmpeg -version | head -n 1
           yt-dlp --version
 
