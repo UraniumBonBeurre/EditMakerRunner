@@ -49,9 +49,32 @@ on:
         required: false
         default: "16"
       style:
-        description: "Style emrender"
+        description: "Style emrender (7 styles du moteur : voir codex/Claude_Work/Shared/EffectCatalog.swift)"
         required: false
+        type: choice
+        options:
+          - velocity_viral
+          - anime_glow
+          - sport_impact
+          - cinematic_dark
+          - glitch_cyber
+          - product_clean
+          - dance_club
         default: "velocity_viral"
+      cadence:
+        description: "Rythme des coupes emrender (lent, normal, rapide, tresRapide)"
+        required: false
+        type: choice
+        options:
+          - lent
+          - normal
+          - rapide
+          - tresRapide
+        default: "normal"
+      cuts:
+        description: "Nombre de coupes pour le mode inspect d'emrender (defaut 24 ; ignore en rendu)"
+        required: false
+        default: "24"
       use_pexels_fallback:
         description: "Utiliser les videos Pexels libres de droits au lieu des bandes-annonces (true/false)"
         required: false
@@ -180,7 +203,7 @@ jobs:
             --videos inputs/homealone.mp4,inputs/grinch.mp4,inputs/harrypotter.mp4 \
             --music "inputs/music/${{ inputs.music }}" \
             --start "${{ inputs.start }}" --end "${{ inputs.end }}" \
-            --style "${{ inputs.style }}" --fps 30 --cadence normal \
+            --style "${{ inputs.style }}" --fps 30 --cadence "${{ inputs.cadence }}" --cuts "${{ inputs.cuts }}" \
             --out out/base.mp4
 
       - name: Valider le MP4 (ffprobe)
