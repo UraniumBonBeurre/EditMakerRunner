@@ -144,24 +144,28 @@ jobs:
         run: |
           mkdir -p inputs inputs/music out
           if [ "${{ inputs.use_pexels_fallback }}" = "true" ]; then
-            echo "Plan B Pexels : telecharger manuellement les 3 MP4 Pexels (PROPOSITION.md §5)"
-            echo "et les nommer inputs/homealone.mp4, inputs/grinch.mp4, inputs/harrypotter.mp4"
-            echo "Ce workflow ne telecharge pas Pexels automatiquement en V1."
-            exit 1
-          fi
-          COOKIES_ARGS=()
-          if [ -f cookies.txt ]; then
-            COOKIES_ARGS=(--cookies cookies.txt)
-            echo "Utilisation des cookies YouTube (cookies.txt present)"
+            echo "Plan B Pexels : telechargement automatique des 3 clips verticaux 9:16 avec yt-dlp (sans cookies)."
+            yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+              -o inputs/homealone.mp4 "https://www.pexels.com/video/snow-covered-suburban-house-in-winter-landscape-35689329/"
+            yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+              -o inputs/grinch.mp4 "https://www.pexels.com/video/beautiful-home-decorated-on-christmas-eve-6276334/"
+            yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+              -o inputs/harrypotter.mp4 "https://www.pexels.com/video/magical-winter-night-with-illuminated-trees-35227893/"
           else
-            echo "Pas de cookies YouTube (cookies.txt absent)"
+            COOKIES_ARGS=()
+            if [ -f cookies.txt ]; then
+              COOKIES_ARGS=(--cookies cookies.txt)
+              echo "Utilisation des cookies YouTube (cookies.txt present)"
+            else
+              echo "Pas de cookies YouTube (cookies.txt absent)"
+            fi
+            yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+              -o inputs/homealone.mp4 "https://www.youtube.com/watch?v=jEDaVHmw7r4"
+            yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+              -o inputs/grinch.mp4 "https://www.youtube.com/watch?v=YQV5Pr7pWtM"
+            yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+              -o inputs/harrypotter.mp4 "https://www.youtube.com/watch?v=lUNaXbZ1zqQ"
           fi
-          yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
-            -o inputs/homealone.mp4 "https://www.youtube.com/watch?v=jEDaVHmw7r4"
-          yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
-            -o inputs/grinch.mp4 "https://www.youtube.com/watch?v=YQV5Pr7pWtM"
-          yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
-            -o inputs/harrypotter.mp4 "https://www.youtube.com/watch?v=lUNaXbZ1zqQ"
           echo "--- Durees mesurees ---"
           for f in inputs/*.mp4; do
             echo "$f : $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f") s"
