@@ -1,0 +1,185 @@
+# EditMaker — Reel test-01 — workflow pour le repo PUBLIC EditMakerRunner
+# ---------------------------------------------------------------------------
+# FICHIER LOCAL — à pousser (via l'interface web GitHub, par le parent) dans
+# UraniumBonBeurre/EditMakerRunner, sous .github/workflows/editmaker-reel-test.yml
+#
+# Différences vs le brouillon privé (editmaker-reel-test.yml) :
+#   - tourne dans le repo PUBLIC EditMakerRunner (compute gratuit illimité)
+#   - checkout du code PRIVÉ EditMakerCodex dans le sous-dossier codex/
+#     avec un fine-grained PAT en lecture seule (secret PRIVATE_REPO_PAT),
+#     jamais via GITHUB_TOKEN (qui ne peut pas lire un autre repo privé).
+#   - musique de test = NCS « FAVELA » de MXZI & DENO (Brazilian Phonk,
+#     130 BPM, 2:19, gratuit avec crédit @nocopyrightsounds + #ncs).
+#     Téléchargée en CI par curl direct sur l'URL MP3 vérifiée le 7 déc. 2026
+#     (https://audio.ncs.io/favela/original-101d878d.mp3, 5 555 765 octets,
+#     sans compte) ; un fichier commité sous assets/music/ est accepté en
+#     fallback. « Montagem Matadora » de DJ Asul reste à fournir par Nicolas
+#     pour la version finale (aucune source MP3 gratuite et légale vérifiée).
+#   - make_ads.py (hook/outro) DÉSACTIVÉ en V1, comme dans le brouillon privé.
+#   - AUCUNE publication Instagram. Artefact 7 jours, validation humaine.
+#
+# Secrets requis dans EditMakerRunner (Settings > Secrets > Actions) :
+#   PRIVATE_REPO_PAT : fine-grained PAT, lecture seule, repo EditMakerCodex
+#   uniquement, permission Contents: Read, expiration 30 jours.
+#   Le token ne doit JAMAIS apparaître dans un log, un fichier ou le chat.
+#
+# Coût : repo public = runners standards gratuits et illimités (y c. macOS).
+# Durée estimée d'un run : ~8-15 min. Timeout de sécurité : 30 min.
+# ---------------------------------------------------------------------------
+
+name: EditMaker Reel — TEST (sans publication)
+
+on:
+  workflow_dispatch:
+    inputs:
+      theme:
+        description: "Theme / sujet (ex : december-is-here)"
+        required: true
+        default: "december-is-here"
+      music:
+        description: "Nom du fichier musique dans assets/music (ex : ncs-favela.mp3)"
+        required: true
+        default: "ncs-favela.mp3"
+      start:
+        description: "Debut de la fenetre musicale, en secondes"
+        required: false
+        default: "0"
+      end:
+        description: "Fin de la fenetre musicale, en secondes"
+        required: false
+        default: "16"
+      style:
+        description: "Style emrender"
+        required: false
+        default: "velocity_viral"
+      use_pexels_fallback:
+        description: "Utiliser les videos Pexels libres de droits au lieu des bandes-annonces (true/false)"
+        required: false
+        default: "false"
+
+# Lecture seule : ce workflow ne pousse rien, ne publie rien.
+permissions:
+  contents: read
+
+concurrency:
+  group: editmaker-reel-test-public
+  cancel-in-progress: false
+
+jobs:
+  build-and-render:
+    runs-on: macos-latest
+    timeout-minutes: 30 # garde-fou : un run ne doit pas depasser 30 min
+    steps:
+      - name: Checkout du repo public (ce repo, EditMakerRunner)
+        uses: actions/checkout@v4
+
+      - name: Checkout du code prive EditMakerCodex (lecture seule, via PAT)
+        uses: actions/checkout@v4
+        with:
+          repository: UraniumBonBeurre/EditMakerCodex
+          ref: main
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: codex
+
+      - name: Cache du binaire emrender
+        id: cache-emrender
+        uses: actions/cache@v4
+        with:
+          path: codex/batch_ads/emrender
+          # Le binaire est recompile uniquement si le code Swift partage ou main.swift change.
+          key: emrender-${{ runner.os }}-${{ hashFiles('codex/Claude_Work/Shared/**/*.swift', 'codex/batch_ads/render_cli/main.swift', 'codex/batch_ads/build_render_cli.sh') }}
+
+      - name: Installer les outils (ffmpeg, yt-dlp, Pillow)
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then brew install ffmpeg; fi
+          python3 -m pip install --upgrade yt-dlp Pillow
+          ffmpeg -version | head -n 1
+          yt-dlp --version
+
+      - name: Compiler emrender (sauf si cache hit)
+        if: steps.cache-emrender.outputs.cache-hit != 'true'
+        working-directory: codex
+        run: bash batch_ads/build_render_cli.sh
+
+      - name: Telecharger les sources video (yt-dlp, liens YouTube verifies)
+        run: |
+          mkdir -p inputs inputs/music out
+          if [ "${{ inputs.use_pexels_fallback }}" = "true" ]; then
+            echo "Plan B Pexels : telecharger manuellement les 3 MP4 Pexels (PROPOSITION.md §5)"
+            echo "et les nommer inputs/homealone.mp4, inputs/grinch.mp4, inputs/harrypotter.mp4"
+            echo "Ce workflow ne telecharge pas Pexels automatiquement en V1."
+            exit 1
+          fi
+          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+            -o inputs/homealone.mp4 "https://www.youtube.com/watch?v=jEDaVHmw7r4"
+          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+            -o inputs/grinch.mp4 "https://www.youtube.com/watch?v=YQV5Pr7pWtM"
+          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+            -o inputs/harrypotter.mp4 "https://www.youtube.com/watch?v=lUNaXbZ1zqQ"
+          echo "--- Durees mesurees ---"
+          for f in inputs/*.mp4; do
+            echo "$f : $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f") s"
+          done
+
+      - name: Telecharger la musique de test (NCS FAVELA, telechargement direct legal)
+        run: |
+          # Musique : NCS « FAVELA » de MXZI & DENO — Brazilian Phonk, 130 BPM, 2:19.
+          # Gratuite avec credit @nocopyrightsounds + #ncs — https://ncs.io/favela
+          # « Is FAVELA copyright free? Yes. Free in your own videos and streams,
+          # monetised included. Make sure you credit the track. »
+          # URL MP3 directe verifiee le 7 dec 2026 (curl simple, sans compte) :
+          # https://audio.ncs.io/favela/original-101d878d.mp3 (5 555 765 octets,
+          # MP3 320 kbps, 138.83 s). Ne PAS utiliser https://ncs.io/api/download/favela
+          # (403 sans cookies) ni une URL signee /dl/<uuid> (session, non stable).
+          # Si l'URL 404 un jour, re-chercher dans la source de https://ncs.io/favela
+          # le motif audio.ncs.io/favela/original-*.mp3.
+          # « Montagem Matadora » (DJ Asul) n'a AUCUNE source MP3 gratuite et
+          # legale verifiee : a fournir par Nicolas pour la version finale.
+          mkdir -p inputs/music
+          if [ -f "assets/music/${{ inputs.music }}" ]; then
+            echo "Musique commitee dans le repo, utilisation du fichier local."
+            cp "assets/music/${{ inputs.music }}" "inputs/music/${{ inputs.music }}"
+          else
+            curl -sL -o "inputs/music/${{ inputs.music }}" \
+              "https://audio.ncs.io/favela/original-101d878d.mp3"
+            SIZE=$(wc -c < "inputs/music/${{ inputs.music }}")
+            echo "Taille telechargee : $SIZE octets (attendu 5555765)"
+            [ "$SIZE" -eq 5555765 ] || {
+              echo "::error::Telechargement musique NCS inattendu (taille $SIZE)"
+              exit 1
+            }
+          fi
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 "inputs/music/${{ inputs.music }}"
+
+      - name: Rendre l'edit avec emrender (16 s, 9:16, 1080p)
+        run: |
+          ./codex/batch_ads/emrender \
+            --videos inputs/homealone.mp4,inputs/grinch.mp4,inputs/harrypotter.mp4 \
+            --music "inputs/music/${{ inputs.music }}" \
+            --start "${{ inputs.start }}" --end "${{ inputs.end }}" \
+            --style "${{ inputs.style }}" --fps 30 --cadence normal \
+            --out out/base.mp4
+
+      - name: Valider le MP4 (ffprobe)
+        run: |
+          ffprobe -v error -select_streams v:0 \
+            -show_entries stream=width,height,codec_name,r_frame_rate \
+            -show_entries format=duration,size \
+            -of default=noprint_wrappers=1 out/base.mp4
+          ls -lh out/base.mp4
+          # Attendu : 1080x1920, h264, 30 fps, ~16 s, < 150 Mo
+
+      # Etape C (hook + outro via make_ads.py) : DESACTIVEE en V1.
+      # A activer apres verification du comportement de make_ads.py
+      # (CSV ads.csv, police Impact sur le runner, logo Branding/logo.png).
+      # Attention : make_ads.py vit dans codex/batch_ads/ et attend des chemins
+      # relatifs a la racine du repo prive — a adapter si on l'active ici.
+
+      - name: Upload de l'artefact (validation humaine uniquement)
+        uses: actions/upload-artifact@v4
+        with:
+          name: editmaker-test-01-${{ github.run_number }}
+          path: out/base.mp4
+          retention-days: 7
+          # AUCUNE publication Instagram dans ce workflow. Nicolas telecharge
+          # l'artefact, regarde la video, et decide.
