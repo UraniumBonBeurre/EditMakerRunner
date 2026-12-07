@@ -89,6 +89,11 @@ jobs:
           # Le binaire est recompile uniquement si le code Swift partage ou main.swift change.
           key: emrender-${{ runner.os }}-${{ hashFiles('codex/Claude_Work/Shared/**/*.swift', 'codex/batch_ads/render_cli/main.swift', 'codex/batch_ads/build_render_cli.sh') }}
 
+      - name: Installer Node.js 20 (runtime JavaScript pour yt-dlp)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
       - name: Installer les outils (ffmpeg, yt-dlp, Pillow)
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then brew install ffmpeg; fi
@@ -101,6 +106,17 @@ jobs:
         working-directory: codex
         run: bash batch_ads/build_render_cli.sh
 
+      - name: Ecrire les cookies YouTube (si le secret existe)
+        env:
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+        run: |
+          if [ -n "$YOUTUBE_COOKIES" ]; then
+            printf '%s' "$YOUTUBE_COOKIES" > cookies.txt
+            echo "cookies.txt ecrit (secret present, valeur masquee)"
+          else
+            echo "Secret YOUTUBE_COOKIES absent : pas de cookies.txt"
+          fi
+
       - name: Telecharger les sources video (yt-dlp, liens YouTube verifies)
         run: |
           mkdir -p inputs inputs/music out
@@ -110,11 +126,18 @@ jobs:
             echo "Ce workflow ne telecharge pas Pexels automatiquement en V1."
             exit 1
           fi
-          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+          COOKIES_ARGS=()
+          if [ -f cookies.txt ]; then
+            COOKIES_ARGS=(--cookies cookies.txt)
+            echo "Utilisation des cookies YouTube (cookies.txt present)"
+          else
+            echo "Pas de cookies YouTube (cookies.txt absent)"
+          fi
+          yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
             -o inputs/homealone.mp4 "https://www.youtube.com/watch?v=jEDaVHmw7r4"
-          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+          yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
             -o inputs/grinch.mp4 "https://www.youtube.com/watch?v=YQV5Pr7pWtM"
-          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
+          yt-dlp "${COOKIES_ARGS[@]}" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" --no-playlist \
             -o inputs/harrypotter.mp4 "https://www.youtube.com/watch?v=lUNaXbZ1zqQ"
           echo "--- Durees mesurees ---"
           for f in inputs/*.mp4; do
